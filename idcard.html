@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID Card Layout · SAE Studio Tools</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{
+  --primary:#0f74a7; --primary-dark:#0b5a82; --text:#0f2330; --muted:#5b7384;
+  --bg:#f5f8fb; --card:#ffffff; --line:#dbe6ee; --warn:#9a5b00; --warn-bg:#fff6e5;
+  --shadow:0 1px 2px rgba(15,35,48,.05),0 8px 24px rgba(15,35,48,.06);
+  --ok:#0f8a3f; --ok-bg:#e8f7ee;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;min-height:100vh}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 20px 64px}
+header{margin-bottom:24px}
+h1{font-family:'DM Serif Display',serif;font-weight:400;font-size:2.2rem;margin:0 0 4px;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted)}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:22px}
+.card h2{font-family:'DM Serif Display',serif;font-weight:400;font-size:1.3rem;margin:0 0 14px}
+.stack>*+*{margin-top:18px}
+label.field{display:block;font-weight:600;font-size:.9rem;margin-bottom:8px}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;cursor:pointer;transition:.15s;background:var(--bg)}
+.drop:hover,.drop:focus-within,.drop.over{border-color:var(--primary);background:#eaf4fa}
+.drop input{position:absolute;opacity:0;width:0;height:0}
+.drop strong{display:block;color:var(--primary)}
+.drop span{font-size:.85rem;color:var(--muted);word-break:break-all}
+.side-display{background:var(--bg);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-size:.9rem}
+.side-display strong{color:var(--primary);font-size:1rem}
+.side-display button{background:none;border:0;color:var(--primary);font:600 .82rem 'DM Sans',sans-serif;cursor:pointer;text-decoration:underline}
+.hint{font-size:.82rem;color:var(--muted);margin:8px 0 0}
+.num-input{width:100%;padding:11px 14px;border:1.5px solid var(--line);border-radius:12px;font:600 1rem 'DM Sans',sans-serif;color:var(--text);background:var(--card)}
+.num-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,116,167,.1)}
+.check{display:flex;gap:10px;align-items:center;font-size:.9rem;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--primary)}
+button.go{width:100%;border:0;border-radius:12px;background:var(--primary);color:#fff;font:600 1rem 'DM Sans',sans-serif;padding:14px;cursor:pointer;box-shadow:0 6px 16px rgba(15,116,167,.28);transition:.15s}
+button.go:hover:not(:disabled){background:var(--primary-dark)}
+button.go:disabled{background:#a9c3d1;box-shadow:none;cursor:not-allowed}
+button.ghost{width:100%;border:1.5px solid var(--line);border-radius:12px;background:transparent;color:var(--text);font:600 .9rem 'DM Sans',sans-serif;padding:10px;cursor:pointer;transition:.15s}
+button.ghost:hover:not(:disabled){border-color:var(--primary);color:var(--primary)}
+button.ghost:disabled{opacity:.5;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-family:'DM Serif Display',serif;font-weight:400;font-size:1.6rem;line-height:1.1}
+.stat span{font-size:.8rem;color:var(--muted)}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 14px;font-size:.88rem;margin-bottom:14px}
+.notice.ok{background:var(--ok-bg);color:var(--ok)}
+.notice[hidden]{display:none}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;font:500 .85rem 'DM Sans',sans-serif;color:var(--text);cursor:pointer}
+.tabs button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.preview-grid{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:20px;align-items:start}
+@media(max-width:700px){.preview-grid{grid-template-columns:1fr}}
+.sheet-wrap{position:relative}
+.sheet{position:relative;width:100%;aspect-ratio:32/48;background:#ffffff;border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);overflow:hidden}
+.sheet.mirror{transform:scaleX(-1)}
+.slot{position:absolute;overflow:hidden;background:#fff}
+.slot img{width:100%;height:100%;display:block;object-fit:fill}
+.slot.rot img{transform:rotate(180deg)}
+.mark{position:absolute;border:1px solid #111;box-sizing:border-box;pointer-events:none}
+.slot.empty{background:repeating-linear-gradient(45deg,#f7fafc 0 8px,#eef3f7 8px 16px);opacity:.5}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px;max-height:560px;overflow:auto;padding:2px}
+.thumb{background:var(--bg);border-radius:8px;padding:6px;text-align:center;font-size:.7rem;color:var(--muted);position:relative}
+.thumb img{width:100%;display:block;border-radius:4px;box-shadow:0 1px 3px rgba(15,35,48,.18);margin-bottom:4px;transition:transform .2s}
+.thumb.back img{opacity:.9}
+.thumb .rot-btn{position:absolute;top:10px;right:10px;border:0;background:rgba(15,116,167,.9);color:#fff;width:22px;height:22px;border-radius:50%;font-size:12px;cursor:pointer;display:grid;place-items:center;padding:0;line-height:1}
+.thumb .rot-btn:hover{background:var(--primary-dark)}
+.empty{color:var(--muted);text-align:center;padding:60px 10px}
+.small-title{font-weight:600;font-size:.9rem;margin:0 0 8px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.small-title label{font-weight:500;font-size:.8rem;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:5px}
+.small-title input{accent-color:var(--primary)}
+#overlay{position:fixed;inset:0;background:rgba(245,248,251,.82);backdrop-filter:blur(3px);display:none;place-items:center;z-index:50}
+#overlay.show{display:grid}
+.loader{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:28px 34px;text-align:center;min-width:240px}
+.spin{width:38px;height:38px;border:4px solid var(--line);border-top-color:var(--primary);border-radius:50%;margin:0 auto 12px;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:2s}}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,35,48,.55);backdrop-filter:blur(4px);display:none;place-items:center;z-index:60;padding:20px}
+.modal-backdrop.show{display:grid}
+.modal-card{background:var(--card);border-radius:22px;box-shadow:0 24px 60px rgba(15,35,48,.25);padding:30px;max-width:460px;width:100%;text-align:center;animation:pop .28s cubic-bezier(.22,1,.36,1)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.modal-card h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:1.7rem;margin:0 0 6px;letter-spacing:-.01em}
+.modal-card p{color:var(--muted);margin:0 0 20px;font-size:.95rem}
+.modal-preview{background:var(--bg);border-radius:14px;padding:14px;margin-bottom:22px}
+.modal-preview img{max-width:100%;max-height:220px;display:block;margin:0 auto;border-radius:8px;box-shadow:0 4px 12px rgba(15,35,48,.15)}
+.modal-buttons{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.modal-buttons button{border:0;border-radius:14px;padding:16px 14px;font:700 1rem 'DM Sans',sans-serif;cursor:pointer;transition:.15s}
+.modal-buttons .b1{background:var(--bg);color:var(--text);border:1.5px solid var(--line)}
+.modal-buttons .b1:hover{border-color:var(--primary);color:var(--primary)}
+.modal-buttons .b2{background:var(--primary);color:#fff;box-shadow:0 8px 18px rgba(15,116,167,.28)}
+.modal-buttons .b2:hover{background:var(--primary-dark)}
+.modal-buttons small{display:block;font-weight:400;font-size:.75rem;opacity:.75;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ID Card Layout</h1>
+    <p>Arrange 5.8 × 9 cm ID cards onto 32 × 48 cm print canvases with 0.5 cm gutter.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="card stack">
+      <div>
+        <label class="field" for="file">PDF file (1 or more)</label>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="application/pdf" multiple>
+          <strong>Choose PDF files</strong>
+          <span id="fname">or drop them here. Each page must be 5.8 × 9 cm.</span>
+        </label>
+      </div>
+
+      <div class="side-display">
+        <span>Card type: <strong id="sideLabel">—</strong></span>
+        <button id="changeSide" type="button">Change</button>
+      </div>
+
+      <div>
+        <label class="field" for="cardCount">Cards total</label>
+        <input type="number" id="cardCount" class="num-input" min="1" max="500" value="25">
+        <p class="hint" id="countHint">Auto-filled from uploaded pages.</p>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="mirrorOut" checked>
+        Mirror output horizontally
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="marks" checked>
+        Corner marks (crest) around each card
+      </label>
+
+      <button class="go" id="generate" disabled>Generate PDF</button>
+      <button class="ghost" id="testRender" disabled>Test render page 1 (PNG)</button>
+      <p class="hint" id="statusHint">Upload a PDF to begin.</p>
+    </aside>
+
+    <main class="card">
+      <h2>Preview</h2>
+      <div id="notice" class="notice" hidden></div>
+      <div id="content"><div class="empty">Upload one or more PDFs to see pages and sheet layout.</div></div>
+    </main>
+  </div>
+</div>
+
+<div id="overlay" role="alert" aria-live="polite">
+  <div class="loader">
+    <div class="spin"></div>
+    <div id="loadText">Working…</div>
+    <div class="bar"><i id="barFill"></i></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="sideModal">
+  <div class="modal-card">
+    <h3>Pilih Tipe ID Card</h3>
+    <p>Apakah ID Card ini 1 sisi atau 2 sisi?</p>
+    <div class="modal-preview"><img id="modalThumb" alt=""></div>
+    <div class="modal-buttons">
+      <button class="b1" data-side="1">1 Sisi<small>Blank back per card</small></button>
+      <button class="b2" data-side="2">2 Sisi<small>Front + back pairing</small></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const { PDFDocument, degrees, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PDFLib;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  const CM = 72 / 2.54;
+  const CANVAS_W = 32, CANVAS_H = 48, CARD_W = 5.8, CARD_H = 9, GAP = 0.5, MARGIN = 0.5;
+  const COLS = 5, ROWS = 5, PER_SHEET = COLS * ROWS; // 25
+  const COMBINED_LIMIT = 10;
+
+  // 300 DPI — plenty for 5.8×9 cm cards and much more reliable than 600 DPI
+  const OUT_DPI = 300;
+  const OUT_SCALE = OUT_DPI / 72;
+
+  const $ = id => document.getElementById(id);
+  let pages = [];
+  let docs = []; // { bytes, pdf } per uploaded file
+  let currentSheet = 0;
+  let mirroredPreview = true;
+  let userOverrodeCount = false;
+  let chosenSide = null;
+
+  const fileInput = $('file'), drop = $('drop');
+  fileInput.addEventListener('change', () => { const fs = [...fileInput.files]; fileInput.value = ''; if (fs.length) loadFiles(fs); });
+  ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', ev => { const fs = [...ev.dataTransfer.files].filter(f => f.type === 'application/pdf'); if (fs.length) loadFiles(fs); });
+  $('cardCount').addEventListener('input', () => { userOverrodeCount = true; currentSheet = 0; render(); });
+  $('generate').addEventListener('click', generate);
+  $('testRender').addEventListener('click', testRender);
+  $('changeSide').addEventListener('click', () => { if (pages.length) showSideModal(); });
+  $('marks').addEventListener('change', render);
+  $('mirrorOut').addEventListener('change', () => { mirroredPreview = $('mirrorOut').checked; render(); });
+
+  document.querySelectorAll('#sideModal .modal-buttons button').forEach(b => {
+    b.addEventListener('click', () => {
+      chosenSide = b.dataset.side;
+      hideSideModal();
+      $('sideLabel').textContent = chosenSide === '2' ? '2 Sisi' : '1 Sisi';
+      userOverrodeCount = false;
+      autoFillCount();
+      updateHints();
+      currentSheet = 0;
+      render();
+    });
+  });
+
+  const sides = () => chosenSide;
+  const count = () => Math.max(1, Math.min(500, parseInt($('cardCount').value) || 1));
+
+  function showSideModal(){
+    if (pages.length && pages[0].thumb) $('modalThumb').src = pages[0].thumb;
+    $('sideModal').classList.add('show');
+  }
+  function hideSideModal(){ $('sideModal').classList.remove('show'); }
+
+  function autoFillCount(){
+    if (!pages.length || !chosenSide) return;
+    const c = chosenSide === '2' ? Math.floor(pages.length / 2) : pages.length;
+    $('cardCount').value = c;
+    userOverrodeCount = false;
+  }
+
+  function updateHints(){
+    if (sides() === '2'){
+      $('countHint').textContent = '≤10: combined sheet. >10: fronts + backs on separate pages.';
+    } else if (sides() === '1'){
+      $('countHint').textContent = 'Each card gets a blank back page for duplex printing.';
+    } else {
+      $('countHint').textContent = 'Choose side type first.';
+    }
+  }
+
+  function busy(on, text, pct){
+    $('overlay').classList.toggle('show', on);
+    if (text) $('loadText').textContent = text;
+    if (pct != null) $('barFill').style.width = pct + '%';
+  }
+
+  function dataUrlToBytes(dataUrl){
+    const base64 = dataUrl.split(',')[1];
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function dataUrlToBlob(dataUrl){
+    const parts = dataUrl.split(',');
+    const mime = parts[0].match(/:(.*?);/)[1];
+    const bin = atob(parts[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  // Render a page with ALL optional-content layers (hidden crests/logos) forced visible
+  async function renderPageFull(pdf, pageNum, scale, format){
+    const page = await pdf.getPage(pageNum);
+    let ocConfig = null;
+    try {
+      ocConfig = await pdf.getOptionalContentConfig();
+      if (ocConfig) for (const [id] of ocConfig) ocConfig.setVisibility(id, true);
+    } catch(e){ ocConfig = null; }
+
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(vp.width);
+    c.height = Math.ceil(vp.height);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    const renderOpts = { canvasContext: ctx, viewport: vp, intent: 'print', annotationMode: 2 };
+    if (ocConfig) renderOpts.optionalContentConfigPromise = Promise.resolve(ocConfig);
+    await page.render(renderOpts).promise;
+    const url = format === 'png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92);
+    c.width = c.height = 0; // release canvas memory
+    page.cleanup();
+    return url;
+  }
+
+  // ---- Load files ----
+  async function loadFiles(files){
+    busy(true, 'Reading PDFs…', 0);
+    pages = []; docs = []; currentSheet = 0; userOverrodeCount = false; chosenSide = null;
+    $('sideLabel').textContent = '—';
+    $('statusHint').textContent = 'Reading…';
+    const warnings = [];
+    try{
+      let gp = 0;
+      for (let f = 0; f < files.length; f++){
+        const file = files[f];
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+
+        const pdf = await pdfjsLib.getDocument({
+          data: bytes.slice(),
+          useSystemFonts: true,
+          disableFontFace: false,
+          isEvalSupported: false,
+          cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'
+        }).promise;
+
+        docs.push({ bytes, pdf });
+        for (let i = 1; i <= pdf.numPages; i++){
+          const page = await pdf.getPage(i);
+          const vp1 = page.getViewport({ scale: 1 });
+          const wCm = vp1.width / CM, hCm = vp1.height / CM;
+          const isLandscape = vp1.width > vp1.height;
+
+          if (Math.abs(wCm - CARD_W) > 0.3 || Math.abs(hCm - CARD_H) > 0.3){
+            if (Math.abs(wCm - CARD_H) > 0.3 || Math.abs(hCm - CARD_W) > 0.3){
+              if (warnings.length < 2) warnings.push(`${file.name} p${i}: ${wCm.toFixed(1)}×${hCm.toFixed(1)} cm (expected 5.8×9)`);
+            }
+          }
+
+          // Preview thumb
+          const thumb = await renderPageFull(pdf, i, 220 / vp1.width, 'jpg');
+          pages.push({ thumb, doc: f, idx: i - 1, rotation: isLandscape ? 90 : 0, wCm, hCm });
+          gp++;
+          busy(true, `Rendering page ${gp}…`, ((f + i / pdf.numPages) / files.length) * 100);
+        }
+      }
+      showNotice(warnings.join(' · ') || 'PDF loaded. Select 1 or 2 sided to continue.', !warnings.length);
+      $('generate').disabled = pages.length === 0;
+      $('testRender').disabled = pages.length === 0;
+      $('statusHint').textContent = `${pages.length} page(s) loaded.`;
+      showSideModal();
+    }catch(err){
+      console.error(err);
+      showNotice('Could not read one of the PDFs: ' + err.message);
+      $('generate').disabled = true;
+      $('testRender').disabled = true;
+      $('statusHint').textContent = 'Read failed.';
+    }finally{ busy(false); }
+  }
+
+  function showNotice(t, ok){
+    const n = $('notice');
+    n.textContent = t;
+    n.hidden = !t;
+    n.classList.toggle('ok', !!ok);
+  }
+
+  // ---- Layout ----
+  // Front and back use IDENTICAL slot index → they visually align in preview.
+  function buildOutputPages(){
+    if (!chosenSide) return [];
+    const total = count();
+    const out = [];
+
+    if (chosenSide === '1'){
+      let sheetIdx = 0;
+      for (let start = 0; start < total; start += PER_SHEET){
+        const n = Math.min(PER_SHEET, total - start);
+        const fSlots = Array(PER_SHEET).fill(null);
+        for (let i = 0; i < n; i++) fSlots[i] = { page: start + i, rot: false };
+        out.push({ type:'front', slots: fSlots, sheetIdx });
+        out.push({ type:'blank', slots: Array(PER_SHEET).fill(null), sheetIdx });
+        sheetIdx++;
+      }
+    } else {
+      if (total <= COMBINED_LIMIT){
+        const slots = Array(PER_SHEET).fill(null);
+        for (let i = 0; i < total; i++){
+          slots[i] = { page: i * 2, rot: false };
+          slots[10 + i] = { page: i * 2 + 1, rot: true };
+        }
+        out.push({ type:'combined', slots, sheetIdx: 0 });
+      } else {
+        let sheetIdx = 0;
+        for (let start = 0; start < total; start += PER_SHEET){
+          const n = Math.min(PER_SHEET, total - start);
+          // Fronts at slot i
+          const fSlots = Array(PER_SHEET).fill(null);
+          for (let i = 0; i < n; i++) fSlots[i] = { page: (start + i) * 2, rot: false };
+          out.push({ type:'front', slots: fSlots, sheetIdx });
+
+          // Backs ALSO at slot i (same position) → aligned in preview
+          const bSlots = Array(PER_SHEET).fill(null);
+          for (let i = 0; i < n; i++) bSlots[i] = { page: (start + i) * 2 + 1, rot: false };
+          out.push({ type:'back', slots: bSlots, sheetIdx });
+          sheetIdx++;
+        }
+      }
+    }
+    return out;
+  }
+
+  const slotBox = i => {
+    const r = Math.floor(i / COLS), c = i % COLS;
+    return { x: MARGIN + c * (CARD_W + GAP), yTop: MARGIN + r * (CARD_H + GAP) };
+  };
+
+  // Corner marks live in the 0.5 cm gutter cell diagonal to each used card corner
+  const MARK_INSET = 0.07;
+  function markCells(slots){
+    const set = new Set();
+    slots.forEach((sl, i) => {
+      if (!sl || sl.page == null || sl.page >= pages.length) return;
+      const r = Math.floor(i / COLS), c = i % COLS;
+      [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]].forEach(([a, b]) => set.add(a + ',' + b));
+    });
+    return [...set].map(k => k.split(',').map(Number));
+  }
+  const markBox = (gr, gc) => ({
+    x: MARGIN + gc * (CARD_W + GAP) - GAP + MARK_INSET,
+    yTop: MARGIN + gr * (CARD_H + GAP) - GAP + MARK_INSET,
+    size: GAP - 2 * MARK_INSET
+  });
+
+  // ---- Preview ----
+  function render(){
+    if (!pages.length) return;
+    if (!chosenSide){
+      $('content').innerHTML = `<div class="empty">Pilih 1 sisi atau 2 sisi untuk melihat layout.</div>`;
+      return;
+    }
+    const outPages = buildOutputPages();
+    if (currentSheet >= outPages.length) currentSheet = 0;
+    const pg = outPages[currentSheet];
+
+    let slotsHtml = '';
+    pg.slots.forEach((s, i) => {
+      const { x, yTop } = slotBox(i);
+      const st = `left:${x / CANVAS_W * 100}%;top:${yTop / CANVAS_H * 100}%;width:${CARD_W / CANVAS_W * 100}%;height:${CARD_H / CANVAS_H * 100}%`;
+      if (!s || s.page == null || s.page >= pages.length) return; // empty slot: nothing drawn
+      slotsHtml += `<div class="slot ${s.rot ? 'rot' : ''}" style="${st}"><img src="${pages[s.page].thumb}" alt=""></div>`;
+    });
+
+    if ($('marks').checked){
+      markCells(pg.slots).forEach(([a, b]) => {
+        const m = markBox(a, b);
+        slotsHtml += `<div class="mark" style="left:${m.x / CANVAS_W * 100}%;top:${m.yTop / CANVAS_H * 100}%;width:${m.size / CANVAS_W * 100}%;height:${m.size / CANVAS_H * 100}%"></div>`;
+      });
+    }
+
+    const tabs = outPages.map((p, i) => {
+      const label = p.type === 'front' ? `S${p.sheetIdx+1} · Fronts` :
+                    p.type === 'back'  ? `S${p.sheetIdx+1} · Backs` :
+                    p.type === 'blank' ? `S${p.sheetIdx+1} · Blank` :
+                                         `Combined`;
+      return `<button data-i="${i}" class="${i === currentSheet ? 'on' : ''}">${label}</button>`;
+    }).join('');
+
+    const thumbHtml = pages.map((p, i) => {
+      const isBack = chosenSide === '2' && i % 2 === 1;
+      const label = chosenSide === '2'
+        ? (isBack ? 'Back ' + (Math.floor(i / 2) + 1) : 'Front ' + (Math.floor(i / 2) + 1))
+        : 'Page ' + (i + 1);
+      return `<div class="thumb ${isBack ? 'back' : ''}">
+        <button class="rot-btn" data-i="${i}" title="Rotate 90°">↻</button>
+        <img src="${p.thumb}" alt="" style="transform:rotate(${p.rotation}deg)">
+        ${label}
+      </div>`;
+    }).join('');
+
+    const sheetLabel = pg.type === 'front' ? `Sheet ${pg.sheetIdx+1} — Fronts (page ${pg.sheetIdx*2+1})` :
+                       pg.type === 'back'  ? `Sheet ${pg.sheetIdx+1} — Backs (page ${pg.sheetIdx*2+2})` :
+                       pg.type === 'blank' ? `Sheet ${pg.sheetIdx+1} — Blank back (page ${pg.sheetIdx*2+2})` :
+                                             `Combined sheet`;
+
+    const filledCount = pg.slots.filter(s => s && s.page != null && s.page < pages.length).length;
+
+    $('content').innerHTML = `
+      <div class="stats">
+        <div class="stat"><b>${pages.length}</b><span>source pages</span></div>
+        <div class="stat"><b>${count()}</b><span>cards total</span></div>
+        <div class="stat"><b>${outPages.length}</b><span>output pages</span></div>
+      </div>
+      <div class="tabs">${tabs}</div>
+      <div class="preview-grid">
+        <div>
+          <p class="small-title">
+            <span>${sheetLabel} · ${filledCount}/25 filled</span>
+            <label><input type="checkbox" id="mirChk2" ${mirroredPreview?'checked':''}> Mirror</label>
+          </p>
+          <div class="sheet-wrap">
+            <div class="sheet ${mirroredPreview ? 'mirror' : ''}">${slotsHtml}</div>
+          </div>
+        </div>
+        <div>
+          <p class="small-title">Uploaded pages (click ↻ to rotate)</p>
+          <div class="thumbs">${thumbHtml}</div>
+        </div>
+      </div>`;
+
+    $('content').querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { currentSheet = +b.dataset.i; render(); }));
+    $('content').querySelectorAll('.rot-btn').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.i;
+      pages[i].rotation = (pages[i].rotation + 90) % 360;
+      render();
+    }));
+    const mc = $('mirChk2');
+    if (mc) mc.addEventListener('change', () => {
+      mirroredPreview = mc.checked;
+      $('mirrorOut').checked = mc.checked;
+      render();
+    });
+  }
+
+  // ---- Test render (robust) ----
+  async function testRender(){
+    if (!pages.length){ alert('No pages loaded.'); return; }
+    busy(true, 'Rendering page 1…', 50);
+    try{
+      const p = pages[0];
+      const dataUrl = await renderPageFull(docs[p.doc].pdf, p.idx + 1, OUT_SCALE, 'png');
+      const url = URL.createObjectURL(dataUrlToBlob(dataUrl));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'test-page1.png'; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      showNotice('Downloaded test-page1.png — open it to verify what pdf.js sees.', true);
+    }catch(err){
+      console.error('Test render failed:', err);
+      alert('Test render failed: ' + err.message);
+    }finally{ busy(false); }
+  }
+
+  // ---- PDF generation ----
+  async function generate(){
+    if (!pages.length || !chosenSide){ alert('Upload a PDF and pick 1/2 side first.'); return; }
+    const doMirror = $('mirrorOut').checked;
+    busy(true, 'Preparing…', 3);
+    try{
+      const out = await PDFDocument.create();
+      const W = CANVAS_W * CM, H = CANVAS_H * CM, cw = CARD_W * CM, ch = CARD_H * CM;
+
+      // Vector embed (keeps crests, fonts, QR codes sharp; no per-page raster memory)
+      const embedded = new Array(pages.length);
+      for (let d = 0; d < docs.length; d++){
+        const idxs = [];
+        pages.forEach((p, gi) => { if (p.doc === d) idxs.push(gi); });
+        try{
+          const src = await PDFDocument.load(docs[d].bytes, { ignoreEncryption: true });
+          const emb = await out.embedPdf(src, idxs.map(gi => pages[gi].idx));
+          idxs.forEach((gi, k) => { embedded[gi] = { kind: 'pdf', ref: emb[k] }; });
+        }catch(e){
+          console.warn('Vector embed failed, using 300 DPI raster for', d, e);
+          for (let k = 0; k < idxs.length; k++){
+            const gi = idxs[k];
+            const url = await renderPageFull(docs[d].pdf, pages[gi].idx + 1, OUT_SCALE, 'png');
+            embedded[gi] = { kind: 'img', ref: await out.embedPng(dataUrlToBytes(url)) };
+            busy(true, `Rendering page ${gi+1}/${pages.length}`, 3 + (gi / pages.length) * 40);
+          }
+        }
+        busy(true, 'Embedding pages…', 3 + ((d + 1) / docs.length) * 40);
+      }
+      const drawFace = (page, e, o) => e.kind === 'pdf' ? page.drawPage(e.ref, o) : page.drawImage(e.ref, o);
+      const drawMarks = $('marks').checked;
+
+      const outPages = buildOutputPages();
+
+      for (let s = 0; s < outPages.length; s++){
+        const page = out.addPage([W, H]);
+        if (doMirror){
+          page.pushOperators(pushGraphicsState(), concatTransformationMatrix(-1, 0, 0, 1, W, 0));
+        }
+
+        outPages[s].slots.forEach((slot, i) => {
+          if (!slot || slot.page == null || slot.page >= embedded.length) return;
+          const { x, yTop } = slotBox(i);
+          const px = x * CM, py = H - yTop * CM - ch;
+          const pg = pages[slot.page];
+          const totalRot = ((pg.rotation || 0) + (slot.rot ? 180 : 0)) % 360;
+
+          const e = embedded[slot.page];
+          if (totalRot === 0) drawFace(page, e, { x: px, y: py, width: cw, height: ch });
+          else if (totalRot === 90) drawFace(page, e, { x: px + cw, y: py, width: ch, height: cw, rotate: degrees(90) });
+          else if (totalRot === 180) drawFace(page, e, { x: px + cw, y: py + ch, width: cw, height: ch, rotate: degrees(180) });
+          else if (totalRot === 270) drawFace(page, e, { x: px, y: py + ch, width: ch, height: cw, rotate: degrees(270) });
+        });
+
+        if (drawMarks){
+          markCells(outPages[s].slots).forEach(([a, b]) => {
+            const m = markBox(a, b);
+            page.drawRectangle({ x: m.x * CM, y: H - (m.yTop + m.size) * CM, width: m.size * CM, height: m.size * CM, borderColor: rgb(0, 0, 0), borderWidth: 0.6 });
+          });
+        }
+
+        if (doMirror) page.pushOperators(popGraphicsState());
+        busy(true, `Building page ${s+1}/${outPages.length}`, 45 + ((s+1)/outPages.length) * 50);
+        await new Promise(r => setTimeout(r));
+      }
+
+      busy(true, 'Saving PDF…', 97);
+      const bytes = await out.save();
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `id-card-layout-${sides()}side-${count()}pcs.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      showNotice('PDF generated successfully.', true);
+    }catch(err){
+      console.error(err);
+      showNotice('Could not generate the PDF: ' + err.message);
+    }finally{ busy(false); }
+  }
+
+  updateHints();
+})();
+</script>
+</body>
+</html>
