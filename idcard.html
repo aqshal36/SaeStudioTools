@@ -66,7 +66,8 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
 .slot{position:absolute;overflow:hidden;background:#fff}
 .slot img{width:100%;height:100%;display:block;object-fit:fill}
 .slot.rot img{transform:rotate(180deg)}
-.mark{position:absolute;border:1px solid #111;box-sizing:border-box;pointer-events:none}
+.marks-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.marks-svg polyline{fill:none;stroke:#111;stroke-width:1.2;stroke-linecap:square;stroke-linejoin:miter;vector-effect:non-scaling-stroke}
 .slot.empty{background:repeating-linear-gradient(45deg,#f7fafc 0 8px,#eef3f7 8px 16px);opacity:.5}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px;max-height:560px;overflow:auto;padding:2px}
 .thumb{background:var(--bg);border-radius:8px;padding:6px;text-align:center;font-size:.7rem;color:var(--muted);position:relative}
@@ -139,7 +140,12 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
 
       <label class="check">
         <input type="checkbox" id="marks" checked>
-        Corner marks (crest) around each card
+        Crest / corner marks around each card
+      </label>
+
+      <label class="check" style="align-items:flex-start">
+        <input type="checkbox" id="asImage" style="margin-top:3px">
+        <span>Render all pages as images (300 DPI)<small style="display:block;color:var(--muted);font-size:.8rem;margin-top:2px">Use if a logo or crest is still missing in the output. Larger file.</small></span>
       </label>
 
       <button class="go" id="generate" disabled>Generate PDF</button>
@@ -177,7 +183,7 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
 
 <script>
 (function(){
-  const { PDFDocument, degrees, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PDFLib;
+  const { PDFDocument, degrees, rgb, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PDFLib;
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
   const CM = 72 / 2.54;
@@ -240,7 +246,7 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
 
   function updateHints(){
     if (sides() === '2'){
-      $('countHint').textContent = '≤10: combined sheet. >10: fronts + backs on separate pages.';
+      $('countHint').textContent = '≤10: combined sheet. >10: fronts page + backs page (each back sits behind its front when the sheet is flipped).';
     } else if (sides() === '1'){
       $('countHint').textContent = 'Each card gets a blank back page for duplex printing.';
     } else {
@@ -288,7 +294,9 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    const renderOpts = { canvasContext: ctx, viewport: vp, intent: 'print', annotationMode: 2 };
+    // intent 'any' + annotationMode ENABLE(1): draw stamps, notes AND form fields onto the canvas
+    // (the old 'print' intent + ENABLE_FORMS silently skipped them)
+    const renderOpts = { canvasContext: ctx, viewport: vp, intent: 'any', annotationMode: 1 };
     if (ocConfig) renderOpts.optionalContentConfigPromise = Promise.resolve(ocConfig);
     await page.render(renderOpts).promise;
     const url = format === 'png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92);
@@ -336,11 +344,18 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
 
           // Preview thumb
           const thumb = await renderPageFull(pdf, i, 220 / vp1.width, 'jpg');
-          pages.push({ thumb, doc: f, idx: i - 1, rotation: isLandscape ? 90 : 0, wCm, hCm });
+          let hasAnnot = false;
+          try{
+            const an = await page.getAnnotations({ intent: 'any' });
+            hasAnnot = an.some(a => a.subtype !== 'Link' && a.subtype !== 'Popup');
+          }catch(e){ /* ignore */ }
+          pages.push({ thumb, doc: f, idx: i - 1, rotation: isLandscape ? 90 : 0, wCm, hCm, hasAnnot });
           gp++;
           busy(true, `Rendering page ${gp}…`, ((f + i / pdf.numPages) / files.length) * 100);
         }
       }
+      const annotCount = pages.filter(p => p.hasAnnot).length;
+      if (annotCount) warnings.push(`${annotCount} page(s) contain stamps/annotations/form fields (e.g. a crest). They will be flattened to 300 DPI images so they appear in the output.`);
       showNotice(warnings.join(' · ') || 'PDF loaded. Select 1 or 2 sided to continue.', !warnings.length);
       $('generate').disabled = pages.length === 0;
       $('testRender').disabled = pages.length === 0;
@@ -396,9 +411,14 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
           for (let i = 0; i < n; i++) fSlots[i] = { page: (start + i) * 2, rot: false };
           out.push({ type:'front', slots: fSlots, sheetIdx });
 
-          // Backs ALSO at slot i (same position) → aligned in preview
+          // Backs sit in the MIRRORED column of their front (same row), so after the printed
+          // sheet is flipped left↔right every back lands exactly behind its front. A short last
+          // row therefore ends on the right of the fronts page and on the left of the backs page.
           const bSlots = Array(PER_SHEET).fill(null);
-          for (let i = 0; i < n; i++) bSlots[i] = { page: (start + i) * 2 + 1, rot: false };
+          for (let i = 0; i < n; i++){
+            const r = Math.floor(i / COLS), c = i % COLS;
+            bSlots[r * COLS + (COLS - 1 - c)] = { page: (start + i) * 2 + 1, rot: false };
+          }
           out.push({ type:'back', slots: bSlots, sheetIdx });
           sheetIdx++;
         }
@@ -412,22 +432,31 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
     return { x: MARGIN + c * (CARD_W + GAP), yTop: MARGIN + r * (CARD_H + GAP) };
   };
 
-  // Corner marks live in the 0.5 cm gutter cell diagonal to each used card corner
-  const MARK_INSET = 0.07;
-  function markCells(slots){
-    const set = new Set();
-    slots.forEach((sl, i) => {
-      if (!sl || sl.page == null || sl.page >= pages.length) return;
-      const r = Math.floor(i / COLS), c = i % COLS;
-      [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]].forEach(([a, b]) => set.add(a + ',' + b));
-    });
-    return [...set].map(k => k.split(',').map(Number));
+  // Crest / corner marks, drawn in the gutters around every USED slot (never around empty ones):
+  //  - a 0.5 cm hollow square (crest) above the top-left and top-right corner of the slot
+  //  - a small 0.3 cm bracket at the bottom-left and bottom-right corner
+  // Neighbouring slots share gutter cells, so inner intersections close into full squares.
+  const MARK_LINE_PT = 0.75;
+  function slotMarks(i){
+    const { x, yTop } = slotBox(i);
+    const g = GAP, br = 0.3, w = CARD_W, by = yTop + CARD_H;
+    const tx = x - g, ty = yTop - g;          // top-left crest cell
+    const rx = x + w, ry = yTop - g;          // top-right crest cell
+    return [
+      [[tx, ty + .6 * g], [tx, ty], [tx + g, ty], [tx + g, ty + g], [tx + .36 * g, ty + g]],
+      [[rx + g, ry + .6 * g], [rx + g, ry], [rx, ry], [rx, ry + g], [rx + .64 * g, ry + g]],
+      [[x - br, by], [x, by], [x, by + br]],
+      [[x + w + br, by], [x + w, by], [x + w, by + br]]
+    ];
   }
-  const markBox = (gr, gc) => ({
-    x: MARGIN + gc * (CARD_W + GAP) - GAP + MARK_INSET,
-    yTop: MARGIN + gr * (CARD_H + GAP) - GAP + MARK_INSET,
-    size: GAP - 2 * MARK_INSET
-  });
+  function pageMarks(slots){
+    const out = [];
+    slots.forEach((sl, i) => {
+      if (!sl || sl.page == null || sl.page >= pages.length) return; // empty slot: no marks
+      out.push(...slotMarks(i));
+    });
+    return out;
+  }
 
   // ---- Preview ----
   function render(){
@@ -449,10 +478,8 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
     });
 
     if ($('marks').checked){
-      markCells(pg.slots).forEach(([a, b]) => {
-        const m = markBox(a, b);
-        slotsHtml += `<div class="mark" style="left:${m.x / CANVAS_W * 100}%;top:${m.yTop / CANVAS_H * 100}%;width:${m.size / CANVAS_W * 100}%;height:${m.size / CANVAS_H * 100}%"></div>`;
-      });
+      const polys = pageMarks(pg.slots).map(p => `<polyline points="${p.map(q => q[0] + ',' + q[1]).join(' ')}"/>`).join('');
+      slotsHtml += `<svg class="marks-svg" viewBox="0 0 ${CANVAS_W} ${CANVAS_H}" preserveAspectRatio="none">${polys}</svg>`;
     }
 
     const tabs = outPages.map((p, i) => {
@@ -547,24 +574,31 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
       const out = await PDFDocument.create();
       const W = CANVAS_W * CM, H = CANVAS_H * CM, cw = CARD_W * CM, ch = CARD_H * CM;
 
-      // Vector embed (keeps crests, fonts, QR codes sharp; no per-page raster memory)
+      // Plain pages → vector embed (sharp, tiny file). Pages with stamps/annotations/form fields,
+      // or all pages when "Render as images" is on → flattened 300 DPI image, one page at a time.
+      const forceImg = $('asImage').checked;
       const embedded = new Array(pages.length);
+      let doneCount = 0;
+      const rasterEmbed = async (d, gi) => {
+        const url = await renderPageFull(docs[d].pdf, pages[gi].idx + 1, OUT_SCALE, 'png');
+        embedded[gi] = { kind: 'img', ref: await out.embedPng(dataUrlToBytes(url)) };
+        busy(true, `Rendering page ${++doneCount}/${pages.length}`, 3 + (doneCount / pages.length) * 40);
+      };
       for (let d = 0; d < docs.length; d++){
-        const idxs = [];
-        pages.forEach((p, gi) => { if (p.doc === d) idxs.push(gi); });
-        try{
-          const src = await PDFDocument.load(docs[d].bytes, { ignoreEncryption: true });
-          const emb = await out.embedPdf(src, idxs.map(gi => pages[gi].idx));
-          idxs.forEach((gi, k) => { embedded[gi] = { kind: 'pdf', ref: emb[k] }; });
-        }catch(e){
-          console.warn('Vector embed failed, using 300 DPI raster for', d, e);
-          for (let k = 0; k < idxs.length; k++){
-            const gi = idxs[k];
-            const url = await renderPageFull(docs[d].pdf, pages[gi].idx + 1, OUT_SCALE, 'png');
-            embedded[gi] = { kind: 'img', ref: await out.embedPng(dataUrlToBytes(url)) };
-            busy(true, `Rendering page ${gi+1}/${pages.length}`, 3 + (gi / pages.length) * 40);
+        const vecIdx = [], imgIdx = [];
+        pages.forEach((p, gi) => { if (p.doc !== d) return; (forceImg || p.hasAnnot ? imgIdx : vecIdx).push(gi); });
+        if (vecIdx.length){
+          try{
+            const src = await PDFDocument.load(docs[d].bytes, { ignoreEncryption: true });
+            const emb = await out.embedPdf(src, vecIdx.map(gi => pages[gi].idx));
+            vecIdx.forEach((gi, k) => { embedded[gi] = { kind: 'pdf', ref: emb[k] }; });
+            doneCount += vecIdx.length;
+          }catch(e){
+            console.warn('Vector embed failed, using 300 DPI raster for file', d, e);
+            for (const gi of vecIdx) await rasterEmbed(d, gi);
           }
         }
+        for (const gi of imgIdx) await rasterEmbed(d, gi);
         busy(true, 'Embedding pages…', 3 + ((d + 1) / docs.length) * 40);
       }
       const drawFace = (page, e, o) => e.kind === 'pdf' ? page.drawPage(e.ref, o) : page.drawImage(e.ref, o);
@@ -593,9 +627,14 @@ button.ghost:disabled{opacity:.5;cursor:not-allowed}
         });
 
         if (drawMarks){
-          markCells(outPages[s].slots).forEach(([a, b]) => {
-            const m = markBox(a, b);
-            page.drawRectangle({ x: m.x * CM, y: H - (m.yTop + m.size) * CM, width: m.size * CM, height: m.size * CM, borderColor: rgb(0, 0, 0), borderWidth: 0.6 });
+          pageMarks(outPages[s].slots).forEach(poly => {
+            for (let k = 0; k < poly.length - 1; k++){
+              page.drawLine({
+                start: { x: poly[k][0] * CM, y: H - poly[k][1] * CM },
+                end:   { x: poly[k + 1][0] * CM, y: H - poly[k + 1][1] * CM },
+                thickness: MARK_LINE_PT, color: rgb(0, 0, 0), lineCap: LineCapStyle.Projecting
+              });
+            }
           });
         }
 
